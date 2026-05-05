@@ -1,0 +1,147 @@
+
+<div style="display:flex;flex-direction:column;gap:12px;padding:8px 0">
+
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+  <button id="btn-sat" onclick="switchLayer('sat')" style="padding:6px 14px;border-radius:20px;border:1px solid var(--color-border-secondary);background:var(--color-background-info);color:var(--color-text-info);font-size:13px;cursor:pointer;font-weight:500">Satellite</button>
+  <button id="btn-street" onclick="switchLayer('street')" style="padding:6px 14px;border-radius:20px;border:1px solid var(--color-border-secondary);background:var(--color-background-secondary);color:var(--color-text-secondary);font-size:13px;cursor:pointer">Street map</button>
+  <button id="btn-hybrid" onclick="switchLayer('hybrid')" style="padding:6px 14px;border-radius:20px;border:1px solid var(--color-border-secondary);background:var(--color-background-secondary);color:var(--color-text-secondary);font-size:13px;cursor:pointer">Hybrid</button>
+  <span style="margin-left:auto;font-size:12px;color:var(--color-text-secondary);align-self:center">Click any marker for MST data</span>
+</div>
+
+<div id="map" style="width:100%;height:420px;border-radius:var(--border-radius-lg);border:0.5px solid var(--color-border-tertiary);overflow:hidden"></div>
+
+<div id="info-panel" style="display:none;background:var(--color-background-primary);border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-lg);padding:14px 16px">
+  <div id="info-title" style="font-size:15px;font-weight:500;margin-bottom:10px"></div>
+  <div id="info-body" style="font-size:13px;color:var(--color-text-secondary);line-height:1.6"></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;color:var(--color-text-secondary)">
+  <div style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:50%;background:#27AE60;display:inline-block;flex-shrink:0"></span>Agricultural dominant (Rubac &gt; Hubac)</div>
+  <div style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:50%;background:#E67E22;display:inline-block;flex-shrink:0"></span>Mixed sources</div>
+  <div style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:50%;background:#C0392B;display:inline-block;flex-shrink:0"></span>Human sewage dominant (Hubac &gt; Rubac)</div>
+  <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:#1A7A40;display:inline-block;flex-shrink:0"></span>Farm &nbsp; <span style="width:10px;height:10px;border-radius:50%;background:#7D3C98;display:inline-block"></span> STW &nbsp; <span style="width:10px;height:10px;border-radius:50%;background:#A93226;display:inline-block"></span> Residential</div>
+</div>
+
+</div>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const sites = [
+  {n:1,name:'Pateley Bridge',lat:54.0856,lon:-1.7613,col:'#27AE60',
+   hubac:'3.28',rubac:'4.05',ecoli:'3,494',exceed:'67%',
+   land:'Nidderdale National Landscape. Open moorland and pastoral farmland — extensive sheep and cattle grazing. No major sewage infrastructure. Rubac consistently > Hubac.',
+   swim:'Moderate risk — increases after rainfall'},
+  {n:2,name:'Summerbridge',lat:54.0558,lon:-1.6951,col:'#E67E22',
+   hubac:'4.38',rubac:'4.58',ecoli:'4,970',exceed:'83%',
+   land:'Small village + surrounding pasture. Birchfield Family Dairies (active dairy farm) ~1.2 km from sampling point. Rubac ≈ Hubac — mixed inputs.',
+   swim:'High risk — both markers elevated'},
+  {n:3,name:'Hampsthwaite',lat:54.0271,lon:-1.6078,col:'#27AE60',
+   hubac:'4.24',rubac:'4.77',ecoli:'4,823',exceed:'79%',
+   land:'Agricultural transition zone. Grazing land on both riverbanks. Rubac > Hubac — livestock runoff pathway confirmed. Rubac spikes strongly after rainfall.',
+   swim:'High risk — especially after rain'},
+  {n:4,name:'Scotton Mill',lat:54.0215,lon:-1.5203,col:'#C0392B',
+   hubac:'5.40',rubac:'4.57',ecoli:'30,800',exceed:'100%',
+   land:'Peri-urban fringe. Scotton village (~700 residents) 0.5 km north. Yorkshire Water WPC Works ~1.2 km downstream — 47 CSO events in 2023. Hubac >> Rubac on ALL 6 sampling dates.',
+   swim:'EXTREME risk — 34× the safe limit. 100% exceedance.'},
+  {n:5,name:'Knaresborough Lido',lat:53.9944,lon:-1.4554,col:'#C0392B',
+   hubac:'4.79',rubac:'4.14',ecoli:'4,246',exceed:'99% on wet days',
+   land:'Official EA bathing site. Knaresborough town centre (15,000 residents) adjacent. Downstream of all inputs. Rubac absent on dry days but surges after rain.',
+   swim:'NOT safe during or after rainfall — 99% exceedance on wet days'},
+];
+
+const features = [
+  {name:'Nidderdale Agricultural Society Showground',lat:54.0847,lon:-1.7613,col:'#1A7A40',type:'farm',
+   note:'Active agricultural hub — annual livestock shows, cattle & sheep. Confirms extensive farming upstream of Site 1. Supports elevated Rubac signal.'},
+  {name:'Birchfield Family Dairies',lat:54.0390,lon:-1.6763,col:'#1A7A40',type:'farm',
+   note:'Working dairy farm with cattle, pigs, and horses. Located ~1.2 km from Site 2 sampling point on River Nidd tributary. Direct Rubac source area.'},
+  {name:'Corn Close Care Farm',lat:54.0944,lon:-1.7754,col:'#1A7A40',type:'farm',
+   note:'Working farm with livestock (cattle, sheep, pigs) upstream of Pateley Bridge. Sits on River Nidd tributary — potential Rubac input to Site 1.'},
+  {name:'Yorkshire Water Knaresborough WPC Works',lat:54.0065,lon:-1.4782,col:'#7D3C98',type:'sewage',
+   note:'Wastewater treatment plant. 47 Combined Sewer Overflow events recorded in 2023 — 586.5 hours of discharge into River Nidd. Primary suspected Hubac point source for Sites 4 & 5.'},
+  {name:'Scotton Village',lat:54.0255,lon:-1.5027,col:'#A93226',type:'residential',
+   note:'Residential settlement (~700 residents). 0.5 km from Scotton Mill sampling site. Domestic drainage contributes to elevated Hubac at Site 4.'},
+  {name:'Knaresborough Town Centre',lat:54.0098,lon:-1.4678,col:'#A93226',type:'residential',
+   note:'Market town (~15,000 residents). Urban drainage network discharges into River Nidd — directly influences Hubac levels at Lido bathing site.'},
+];
+
+const map = L.map('map',{zoomControl:true}).setView([54.04,-1.62],11);
+
+const layers = {
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {attribution:'Esri World Imagery',maxZoom:19}),
+  street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {attribution:'OpenStreetMap',maxZoom:19}),
+  hybrid: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {attribution:'Esri',maxZoom:19}),
+};
+const labelLayer = L.tileLayer('https://stamen-tiles.a.ssl.fastly.net/toner-labels/{z}/{x}/{y}.png',
+  {opacity:0.6,maxZoom:19});
+
+layers.sat.addTo(map);
+
+function switchLayer(type) {
+  ['sat','street','hybrid'].forEach(k => {
+    map.removeLayer(layers[k]);
+    document.getElementById('btn-'+k).style.background='var(--color-background-secondary)';
+    document.getElementById('btn-'+k).style.color='var(--color-text-secondary)';
+  });
+  map.removeLayer(labelLayer);
+  layers[type].addTo(map);
+  if(type==='hybrid') labelLayer.addTo(map);
+  document.getElementById('btn-'+type).style.background='var(--color-background-info)';
+  document.getElementById('btn-'+type).style.color='var(--color-text-info)';
+}
+
+function showInfo(title, body) {
+  document.getElementById('info-panel').style.display='block';
+  document.getElementById('info-title').textContent = title;
+  document.getElementById('info-body').innerHTML = body;
+}
+
+// River Nidd line
+L.polyline([[54.0856,-1.7613],[54.0558,-1.6951],[54.0271,-1.6078],[54.0215,-1.5203],[53.9944,-1.4554]],
+  {color:'#5DADE2',weight:4,opacity:0.85}).addTo(map);
+
+// Sampling site markers
+sites.forEach(s => {
+  const icon = L.divIcon({
+    html:`<div style="width:36px;height:36px;border-radius:50%;background:${s.col};border:3px solid white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:white;box-shadow:0 2px 6px rgba(0,0,0,0.4)">${s.n}</div>`,
+    className:'',iconSize:[36,36],iconAnchor:[18,18]
+  });
+  L.marker([s.lat,s.lon],{icon})
+    .addTo(map)
+    .on('click',()=>{
+      showInfo(`Site ${s.n} — ${s.name}`,
+        `<div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-bottom:10px">
+          <span style="color:var(--color-text-secondary)">Hubac (human):</span><span style="font-weight:500;color:#C0392B">${s.hubac} log₁₀</span>
+          <span style="color:var(--color-text-secondary)">Rubac (agricultural):</span><span style="font-weight:500;color:#27AE60">${s.rubac} log₁₀</span>
+          <span style="color:var(--color-text-secondary)">Mean E. coli:</span><span style="font-weight:500">${s.ecoli} CFU/100ml</span>
+          <span style="color:var(--color-text-secondary)">Exceedance rate:</span><span style="font-weight:500;color:#C0392B">${s.exceed}</span>
+        </div>
+        <div style="background:var(--color-background-secondary);border-radius:6px;padding:8px 10px;margin-bottom:8px;font-size:12px;line-height:1.5">
+          <span style="font-weight:500">Land use context:</span> ${s.land}
+        </div>
+        <div style="font-weight:500;font-size:12px;color:${s.col}">Swimming safety: ${s.swim}</div>`
+      );
+    });
+});
+
+// Nearby feature markers (small dots)
+features.forEach(f => {
+  const label = {farm:'F',sewage:'S',residential:'R'}[f.type];
+  const icon = L.divIcon({
+    html:`<div style="width:22px;height:22px;border-radius:50%;background:${f.col};border:2px solid rgba(255,255,255,0.7);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;color:white;box-shadow:0 1px 4px rgba(0,0,0,0.4)">${label}</div>`,
+    className:'',iconSize:[22,22],iconAnchor:[11,11]
+  });
+  L.marker([f.lat,f.lon],{icon})
+    .addTo(map)
+    .on('click',()=>{
+      const typeLabel = {farm:'Farm / agricultural land',sewage:'Sewage treatment works',residential:'Residential area'}[f.type];
+      showInfo(f.name,
+        `<div style="margin-bottom:8px;font-size:12px;font-weight:500;color:${f.col}">${typeLabel}</div>
+        <div style="font-size:13px;line-height:1.6">${f.note}</div>`
+      );
+    });
+});
+</script>
